@@ -1,14 +1,13 @@
 import { clsx } from 'clsx';
-import { useState, useRef } from 'react';
+import { useId, useState, useRef } from 'react';
 import arrowDown from 'src/images/arrow-down.svg';
 import { Text } from 'src/ui/text';
 
 import { isFontFamilyClass } from './helpers/isFontFamilyClass';
-import { useEnterSubmit } from './hooks/useEnterSubmit';
 import { useOutsideClickClose } from './hooks/useOutsideClickClose';
 import { Option } from './Option';
 
-import type { MouseEventHandler } from 'react';
+import type { FocusEventHandler, KeyboardEventHandler } from 'react';
 import type { OptionType } from 'src/constants/articleProps';
 
 import styles from './Select.module.scss';
@@ -26,7 +25,8 @@ export const Select = (props: SelectProps): React.JSX.Element => {
   const { options, placeholder, selected, onChange, onClose, title } = props;
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const placeholderRef = useRef<HTMLDivElement>(null);
+  const placeholderRef = useRef<HTMLButtonElement>(null);
+  const listId = useId();
   const optionClassName = selected?.optionClassName ?? '';
 
   useOutsideClickClose({
@@ -36,17 +36,29 @@ export const Select = (props: SelectProps): React.JSX.Element => {
     onChange: setIsOpen,
   });
 
-  useEnterSubmit({
-    placeholderRef,
-    onChange: setIsOpen,
-  });
-
   const handleOptionClick = (option: OptionType): void => {
     setIsOpen(false);
     onChange?.(option);
+    placeholderRef.current?.focus();
   };
-  const handlePlaceHolderClick: MouseEventHandler<HTMLDivElement> = () => {
+  const handlePlaceHolderClick = (): void => {
     setIsOpen((isOpen) => !isOpen);
+  };
+
+  const handleBlur: FocusEventHandler<HTMLDivElement> = (event) => {
+    if (isOpen && !event.currentTarget.contains(event.relatedTarget)) {
+      setIsOpen(false);
+      onClose?.();
+    }
+  };
+
+  const handleKeyDown: KeyboardEventHandler<HTMLDivElement> = (event) => {
+    if (isOpen && event.key === 'Escape') {
+      event.stopPropagation();
+      setIsOpen(false);
+      onClose?.();
+      placeholderRef.current?.focus();
+    }
   };
 
   return (
@@ -63,18 +75,22 @@ export const Select = (props: SelectProps): React.JSX.Element => {
         ref={rootRef}
         data-is-active={isOpen}
         data-testid="selectWrapper"
+        onKeyDown={handleKeyDown}
+        onBlur={handleBlur}
       >
         <img src={arrowDown} alt="иконка стрелочки" className={styles.arrow} />
-        <div
+        <button
+          type="button"
           className={clsx(
             styles.placeholder,
             (styles as Record<string, string>)[optionClassName]
           )}
-          data-status={status}
           data-selected={!!selected?.value}
           onClick={handlePlaceHolderClick}
-          role="button"
-          tabIndex={0}
+          aria-label={`${title ? `${title}: ` : ''}${selected?.title ?? placeholder ?? 'Выберите значение'}`}
+          aria-expanded={isOpen}
+          aria-haspopup="listbox"
+          aria-controls={isOpen ? listId : undefined}
           ref={placeholderRef}
         >
           <Text
@@ -84,9 +100,15 @@ export const Select = (props: SelectProps): React.JSX.Element => {
           >
             {selected?.title ?? placeholder}
           </Text>
-        </div>
+        </button>
         {isOpen && (
-          <ul className={styles.select} data-testid="selectDropdown">
+          <ul
+            id={listId}
+            className={styles.select}
+            role="listbox"
+            aria-label={title}
+            data-testid="selectDropdown"
+          >
             {options
               .filter((option) => selected?.value !== option.value)
               .map((option) => (
