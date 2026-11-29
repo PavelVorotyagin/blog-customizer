@@ -1,4 +1,5 @@
 .main {
-	--bg-color: #fff;
-	background-color: var(--bg-color, #fff);
+  --bg-color: #fff;
+  min-height: 100vh;
+  background-color: var(--bg-color, #fff);
 }
