@@ -41,8 +41,6 @@ export const Option = (props: OptionProps): React.JSX.Element => {
         (styles as Record<string, string>)[optionClassName ?? '']
       )}
       value={value}
-      role="option"
-      aria-selected={false}
       onClick={handleClick(value)}
       tabIndex={0}
       data-testid={`select-option-${value}`}

@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   backgroundColors,
   contentWidthArr,
@@ -15,6 +15,8 @@ import { Select } from 'src/ui/select';
 import { Separator } from 'src/ui/separator';
 import { Text } from 'src/ui/text';
 
+import { useSidebarClose } from '@hooks/useSidebarClose';
+
 import type { FormEvent } from 'react';
 import type { ArticleStateType, OptionType } from 'src/constants/articleProps';
 
@@ -29,37 +31,12 @@ export const ArticleParamsForm = ({
   articleState,
   onApply,
 }: ArticleParamsFormProps): React.JSX.Element => {
-  const [isOpen, setIsOpen] = useState<boolean>(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
   const [formState, setFormState] = useState<ArticleStateType>(articleState);
   const panelRef = useRef<HTMLDivElement>(null);
-  const panelId = useId();
+  useSidebarClose({ isSidebarOpen, panelRef, onClose: setIsSidebarOpen });
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleOutsidePointerDown = (event: PointerEvent): void => {
-      if (event.target instanceof Node && !panelRef.current?.contains(event.target)) {
-        setIsOpen(false);
-      }
-    };
-
-    const handleEscape = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        setIsOpen(false);
-        panelRef.current?.querySelector('button')?.focus();
-      }
-    };
-
-    document.addEventListener('pointerdown', handleOutsidePointerDown);
-    document.addEventListener('keydown', handleEscape);
-
-    return (): void => {
-      document.removeEventListener('pointerdown', handleOutsidePointerDown);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [isOpen]);
-
-  const handleToggle = (): void => setIsOpen((wasOpen) => !wasOpen);
+  const handleToggle = (): void => setIsSidebarOpen((wasOpen) => !wasOpen);
 
   const handleOptionChange =
     (key: keyof ArticleStateType) =>
@@ -79,14 +56,13 @@ export const ArticleParamsForm = ({
   };
 
   return (
-    <div ref={panelRef}>
-      <ArrowButton isOpen={isOpen} onClick={handleToggle} controlsId={panelId} />
+    <div className={styles.wrapper} ref={panelRef}>
+      <ArrowButton isOpen={isSidebarOpen} onClick={handleToggle} />
       <aside
-        id={panelId}
         aria-label="Параметры статьи"
-        aria-hidden={!isOpen}
-        inert={!isOpen}
-        className={clsx(styles.container, { [styles.container_open]: isOpen })}
+        aria-hidden={!isSidebarOpen}
+        inert={!isSidebarOpen}
+        className={clsx(styles.container, { [styles.container_open]: isSidebarOpen })}
       >
         <form
           className={styles.form}

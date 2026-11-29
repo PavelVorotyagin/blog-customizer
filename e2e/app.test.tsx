@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,7 @@ import type { UserEvent } from '@testing-library/user-event';
 
 const openPanel = async (user: UserEvent): Promise<void> => {
   await user.click(
-    screen.getByRole('button', { name: 'Открыть форму параметров статьи' })
+    screen.getByRole('button', { name: 'Открыть/Закрыть форму параметров статьи' })
   );
 };
 
@@ -19,8 +19,12 @@ const selectOption = async (
   title: string,
   value: string
 ): Promise<void> => {
-  await user.click(screen.getByRole('button', { name: new RegExp(`^${title}:`) }));
-  await user.click(screen.getByRole('option', { name: value }));
+  const field = screen.getByText(title, { exact: true }).parentElement;
+  if (!field) throw new Error('Поле настроек не найдено');
+  await user.click(within(field).getByRole('button'));
+  await user.click(
+    within(screen.getByTestId('selectDropdown')).getByText(value, { exact: true })
+  );
 };
 
 const expectDefaults = (): void => {
@@ -53,19 +57,17 @@ describe('Настройки статьи', () => {
     await openPanel(user);
     expect(screen.getByRole('form', { name: 'Настройки статьи' })).toBeInTheDocument();
     await user.click(screen.getByRole('heading', { name: 'Задайте параметры' }));
-    expect(
-      screen.getByRole('button', { name: 'Закрыть форму параметров статьи' })
-    ).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('form', { name: 'Настройки статьи' })).toBeInTheDocument();
     await user.click(
-      screen.getByRole('button', { name: 'Закрыть форму параметров статьи' })
+      screen.getByRole('button', { name: 'Открыть/Закрыть форму параметров статьи' })
     );
     await openPanel(user);
     await user.click(
       screen.getByRole('heading', { name: 'Портрет Западной Швейцарии' })
     );
     expect(
-      screen.getByRole('button', { name: 'Открыть форму параметров статьи' })
-    ).toHaveAttribute('aria-expanded', 'false');
+      screen.queryByRole('form', { name: 'Настройки статьи' })
+    ).not.toBeInTheDocument();
   });
 
   it('применяет все пять настроек только после отправки формы', async () => {
@@ -94,16 +96,12 @@ describe('Настройки статьи', () => {
     await selectOption(user, 'Шрифт', 'Merriweather');
     await user.click(document.body);
     await openPanel(user);
-    expect(
-      screen.getByRole('button', { name: 'Шрифт: Merriweather' })
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Merriweather' })).toBeInTheDocument();
     expectDefaults();
     await user.click(screen.getByRole('button', { name: 'Применить' }));
     await user.click(document.body);
     await openPanel(user);
-    expect(
-      screen.getByRole('button', { name: 'Шрифт: Merriweather' })
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Merriweather' })).toBeInTheDocument();
     expect(screen.getByRole('main').style.getPropertyValue('--font-family')).toBe(
       'Merriweather'
     );
@@ -122,14 +120,10 @@ describe('Настройки статьи', () => {
     await selectOption(user, 'Шрифт', 'Ubuntu');
     await user.click(screen.getByRole('button', { name: 'Сбросить' }));
     expectDefaults();
-    expect(screen.getByRole('button', { name: 'Шрифт: Open Sans' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Цвет шрифта: Черный' })
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Цвет фона: Белый' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Ширина контента: Широкий' })
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open Sans' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Черный' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Белый' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Широкий' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: '18px' })).toBeChecked();
     expect(screen.getByRole('radio', { name: '38px' })).not.toBeChecked();
     await user.click(document.body);
@@ -137,27 +131,18 @@ describe('Настройки статьи', () => {
     expect(screen.getByRole('radio', { name: '18px' })).toBeChecked();
   });
 
-  it('поддерживает клавиатуру и закрывает сначала список, затем панель', async () => {
+  it('сохраняет исходную обработку Enter у Select', async () => {
     const user = userEvent.setup();
     render(<App />);
-    screen.getByRole('button', { name: 'Открыть форму параметров статьи' }).focus();
+    await openPanel(user);
+    screen.getByRole('button', { name: 'Open Sans' }).focus();
     await user.keyboard('{Enter}');
-    const fontButton = screen.getByRole('button', { name: 'Шрифт: Open Sans' });
-    fontButton.focus();
-    await user.keyboard(' ');
-    expect(screen.getByRole('listbox', { name: 'Шрифт' })).toBeInTheDocument();
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-    expect(screen.getByRole('form', { name: 'Настройки статьи' })).toBeInTheDocument();
+    expect(screen.getByTestId('selectDropdown')).toBeInTheDocument();
+    screen.getByTestId('select-option-Ubuntu').focus();
     await user.keyboard('{Enter}');
-    screen.getByRole('option', { name: 'Ubuntu' }).focus();
-    await user.keyboard('{Enter}');
-    expect(screen.getByRole('button', { name: 'Шрифт: Ubuntu' })).toHaveFocus();
+    expect(screen.queryByTestId('selectDropdown')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ubuntu' })).toBeInTheDocument();
     expectDefaults();
-    await user.keyboard('{Escape}');
-    expect(
-      screen.getByRole('button', { name: 'Открыть форму параметров статьи' })
-    ).toHaveFocus();
   });
 
   it('меняет выбранную радиокнопку с клавиатуры', async () => {
@@ -170,26 +155,17 @@ describe('Настройки статьи', () => {
     expectDefaults();
   });
 
-  it('закрывает список и удаляет его слушатель при уходе фокуса из формы', async () => {
+  it('закрывает раскрытый Select по клику вне списка и удаляет слушатель', async () => {
     const user = userEvent.setup();
     const addListener = vi.spyOn(window, 'addEventListener');
     const removeListener = vi.spyOn(window, 'removeEventListener');
     render(<App />);
     await openPanel(user);
-    await user.click(screen.getByRole('button', { name: 'Шрифт: Open Sans' }));
-    expect(screen.getByRole('listbox', { name: 'Шрифт' })).toBeInTheDocument();
-    act(() => {
-      screen.getByRole('button', { name: 'Закрыть форму параметров статьи' }).focus();
-    });
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Закрыть форму параметров статьи' })
-    ).toHaveFocus();
-    await user.keyboard('{Enter}');
-    await user.keyboard('{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Open Sans' }));
+    expect(screen.getByTestId('selectDropdown')).toBeInTheDocument();
+    await user.click(screen.getByRole('heading', { name: 'Задайте параметры' }));
+    expect(screen.queryByTestId('selectDropdown')).not.toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Настройки статьи' })).toBeInTheDocument();
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-
     const added = addListener.mock.calls.filter(([type]) => type === 'mousedown');
     const removed = removeListener.mock.calls.filter(([type]) => type === 'mousedown');
     expect(added).toHaveLength(1);
@@ -213,7 +189,7 @@ describe('Настройки статьи', () => {
     for (let cycle = 0; cycle < 3; cycle += 1) {
       await openPanel(user);
       await user.click(
-        screen.getByRole('button', { name: 'Закрыть форму параметров статьи' })
+        screen.getByRole('button', { name: 'Открыть/Закрыть форму параметров статьи' })
       );
     }
 

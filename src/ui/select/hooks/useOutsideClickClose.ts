@@ -33,5 +33,5 @@ export const useOutsideClickClose = ({
     return (): void => {
       window.removeEventListener('mousedown', handleClick);
     };
-  }, [onClose, onChange, isOpen, rootRef]);
+  }, [onClose, onChange, isOpen]);
 };
